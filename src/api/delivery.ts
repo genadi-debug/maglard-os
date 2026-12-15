@@ -22,7 +22,7 @@ const compress = (body: Buffer, enc: Encoding) =>
 // The app shell, read and compressed once. The browser keeps a copy and asks
 // again each time (ETag), so a release reaches everyone on the next load.
 export async function serveAssets(app: FastifyInstance, dir: string, assets: Record<string, string>) {
-  const types: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
+  const types: Record<string, string> = { ".png": "image/png", ".webmanifest": "application/manifest+json", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
   for (const [route, file] of Object.entries(assets)) {
     const body = await readFile(path.join(dir, file));
     const etag = `"${createHash("sha1").update(body).digest("base64url").slice(0, 16)}"`;

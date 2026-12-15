@@ -1,3 +1,4 @@
+import { dashboardPage } from "./dashboard.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
@@ -37,16 +38,24 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", 
 const assets: Record<string, string> = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/dashboard/icon-180.png": "dashboard/icon-180.png",
+  "/dashboard/icon-192.png": "dashboard/icon-192.png",
+  "/dashboard/icon-512.png": "dashboard/icon-512.png",
+  "/dashboard/manifest.webmanifest": "dashboard/manifest.webmanifest",
+  "/dashboard/refresh.js": "dashboard/refresh.js",
+  "/dashboard/sw.js": "dashboard/sw.js",
+
 };
 
 // Reachable without a session: the app shell (it shows the login form), health and login.
-const PUBLIC = new Set(["GET /", "GET /app.js", "GET /health", "POST /auth/login"]);
+const PUBLIC = new Set([...Object.keys(assets).map((route) => "GET " + route), "GET /health", "POST /auth/login"]);
 
 // What each route needs. `null` = any signed-in user. A route missing here is
 // refused, so a new route stays closed until it is given a permission.
 export const ROUTES: Record<string, Permission | null> = {
   "POST /auth/logout": null,
   "GET /auth/me": null,
+  "GET /dashboard/": null,
   "GET /contacts": null,
   "GET /work-center": null,
   "GET /engagements": "apartments.view",
@@ -171,6 +180,7 @@ const clientFull = byId("client_full");
 export const SCOPE: Record<string, Guard> = {
   "POST /auth/logout": "free",
   "GET /auth/me": "free",
+  "GET /dashboard/": "company",
   "GET /contacts": "filtered",
   "GET /work-center": "filtered",
   "GET /engagements": "filtered",
@@ -317,6 +327,7 @@ export function buildServer(
     req.user = requireAuth
       ? await auth.userForToken(db, auth.readCookie(req.headers.cookie, auth.SESSION_COOKIE))
       : SYSTEM_USER;
+    if (!req.user && route === "GET /dashboard/") return reply.header("Cache-Control", "no-store").redirect("/?open=dashboard");
     if (!req.user) return reply.status(401).send({ error: "login required" });
     const needs = ROUTES[route];
     if (needs === undefined || (needs && !can(req.user.role, needs))) {
@@ -408,6 +419,18 @@ export function buildServer(
   });
 
   app.get("/health", async () => ({ ok: true }));
+
+  app.get("/dashboard/", async (req, reply) => {
+    reply.header("Cache-Control", "private, no-store").header("Referrer-Policy", "no-referrer");
+    if (req.user?.email.toLowerCase() !== process.env.DASHBOARD_OWNER_EMAIL?.toLowerCase()) {
+      return reply.code(403).send({ error: "אין הרשאה לדשבורד" });
+    }
+    try {
+      return reply.type("text/html; charset=utf-8").send(await dashboardPage());
+    } catch {
+      return reply.code(503).send({ error: "נתוני הדשבורד אינם זמינים כעת" });
+    }
+  });
 
   app.register(async (shell) => serveAssets(shell, publicDir, assets));
   compressJson(app);

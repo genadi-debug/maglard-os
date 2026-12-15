@@ -4121,6 +4121,10 @@ async function start() {
   } catch {
     return; // not signed in: api() has shown the login form
   }
+  if (new URLSearchParams(location.search).get("open") === "dashboard") {
+    location.replace("/dashboard/");
+    return;
+  }
   showUser();
   wireSearch();
   window.addEventListener("hashchange", route);
