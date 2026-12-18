@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 
 const decode = key => gunzipSync(Buffer.from(process.env[key] || '', 'base64')).toString('utf8');
-const template = decode('CRM_BOARD_TEMPLATE');
+const template = decode('CRM_BOARD_TEMPLATE').replaceAll('תיק הלקוחות של יוסף', 'תיק לקוחות');
 const blocks = {
   'hourly-source-data': JSON.parse(decode('CRM_BOARD_HOURLY')),
   'call-fields': JSON.parse(decode('CRM_BOARD_CALLS')),
