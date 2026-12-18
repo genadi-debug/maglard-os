@@ -1,0 +1,11 @@
+<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>מגלארד | כניסה לדשבורד</title><style>body{font:18px/1.6 system-ui,sans-serif;color:#102f3b;background:#edf3f5;max-width:32rem;margin:12vh auto;padding:1.5rem}h1{font-size:1.6rem}</style><h1>דשבורד שירות וגבייה</h1><p id="message">כדי לצפות בדשבורד, פתח את קישור הצפייה שקיבלת ממגלארד.</p><script>
+const key=new URLSearchParams(location.hash.slice(1)).get('view');
+if(key){
+ history.replaceState(null,'','/open');
+ document.querySelector('#message').textContent='פותח את הדשבורד…';
+ fetch('/session',{method:'POST',headers:{'Content-Type':'text/plain'},body:key}).then(r=>{
+ if(r.ok)location.replace('/');
+ else document.querySelector('#message').textContent='קישור הצפייה אינו פעיל. בקש קישור חדש ממגלארד.';
+ }).catch(()=>document.querySelector('#message').textContent='החיבור נכשל. פתח שוב את קישור הצפייה.');
+}
+</script></html>
