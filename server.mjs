@@ -1,3 +1,4 @@
+import {readSheets} from './sheets-refresh.mjs';
 import {createReader} from './planfix-refresh.mjs';
 import http from 'node:http';
 import {createHash, timingSafeEqual} from 'node:crypto';
@@ -44,7 +45,18 @@ async function refreshPlanfix() {
   lastAttempt = Date.now();
   pending = (async () => {
     try {
-      hourly = await readPlanfix(hourly);
+      const sheets = await readSheets(hourly);
+      let next;
+      try {
+        next = await readPlanfix(sheets.updated);
+      } catch {
+        if (!sheets.verified.length) throw Error('No verified sources');
+        next = sheets.updated;
+        next.manualRefresh = {at:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jerusalem',dateStyle:'short',timeStyle:'medium'}).format(new Date()),boards:0,statuses:0,failed:['planfix']};
+      }
+      next.manualRefresh.sheets = sheets.verified;
+      next.manualRefresh.failed.push(...sheets.failed);
+      hourly = next;
       renderSnapshot();
       return 200;
     } catch { return 502; }

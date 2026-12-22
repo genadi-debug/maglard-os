@@ -24,17 +24,19 @@ if (sync) {
     const ru = document.documentElement.lang === 'ru';
     const s = snapshot.manualRefresh;
     const say = (he,rus) => ru ? rus : he;
-    note.textContent = say('הרענון מושך לוחות וסטטוסים של קריאות ישירות מ־Planfix. מועדי הבדיקה של הגיליונות מוצגים בנפרד.',
-      'Кнопка обновляет доски и статусы обращений из Planfix. Время проверки таблиц указано отдельно.');
+    note.textContent = say('לחיצה בודקת את לוחות Planfix, פניות הבוט, החשבונות, הדירות והחוזים.',
+      'Кнопка проверяет доски Planfix, обращения бота, счета, квартиры и договоры.');
     const messages = {
-      pending:say('מתבצעת משיכה מ־Planfix…','Загрузка из Planfix…'),
+      pending:say('בודק את Planfix ואת הגיליונות…','Проверка Planfix и таблиц…'),
       error:say('המשיכה נכשלה. מוצגים הנתונים המאומתים האחרונים.','Не удалось обновить. Показаны последние проверенные данные.'),
       wait:say('בוצעה בקשת רענון לאחרונה. אפשר לנסות שוב בעוד חצי דקה.','Недавно отправлен запрос. Повторите через полминуты.')
     };
+    const names = {bot:say('פניות הבוט','Обращения бота'),accountPull:say('חשבונות ודירות','Счета и квартиры'),contracts:say('חוזים','Договоры')};
+    const sheetResults = s?.sheets ? Object.entries(names).map(([key,name]) => name+' · '+(s.sheets.includes(key)?say('אומת','проверено'):say('קריאה נכשלה','ошибка чтения'))).join(' | ') : '';
     message.textContent = messages[state] || (s ? say(
       'בדיקת Planfix בשעון ישראל · '+s.at+' · לוחות '+s.boards+'/4 · סטטוסים של קריאות '+s.statuses,
       'Проверка Planfix по времени Израиля · '+s.at+' · доски '+s.boards+'/4 · статусы обращений '+s.statuses)
-      + (s.failed?.length ? say(' · עדכון חלקי',' · частичное обновление') : '') : '');
+      + (sheetResults?' · '+sheetResults:'') + (s.failed?.length ? say(' · עדכון חלקי',' · частичное обновление') : '') : '');
   }
   new MutationObserver(feedback).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   feedback();
