@@ -1,3 +1,4 @@
+import {createReader} from './planfix-refresh.mjs';
 import http from 'node:http';
 import {createHash, timingSafeEqual} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -14,17 +15,43 @@ function withServiceDrilldown(source){
   if(!source.includes('</style>')||source.split(scriptAnchor).length!==2)throw Error('Unrecognized dashboard template for service drilldown');
   return source.replace('</style>',()=>drilldownCss+'\n</style>').replace(scriptAnchor,()=> '\n'+drilldownJs+scriptAnchor);
 }
+const readPlanfix = process.env.PLANFIXCRM_READ_TOKEN && createReader({
+  token:process.env.PLANFIXCRM_READ_TOKEN,
+  origin:process.env.PLANFIXCRM_ORIGIN,
+  filters:JSON.parse(process.env.PLANFIXCRM_BOARD_FILTERS)
+});
 const template = withServiceDrilldown(baseTemplate);
 const blocks = {
   'hourly-source-data': JSON.parse(decode('CRM_BOARD_HOURLY')),
   'call-fields': JSON.parse(decode('CRM_BOARD_CALLS')),
   'crm-data': JSON.parse(decode('CRM_BOARD_HISTORY')),
 };
-const hourly = blocks['hourly-source-data'];
+let hourly = blocks['hourly-source-data'];
 if (!hourly.bot?.checkedAt || !Array.isArray(hourly.bot.history) || !hourly.contracts?.sourceAt) throw Error('Incomplete CRM snapshot');
 const replacement = /@@(hourly-source-data|call-fields|crm-data)@@/g;
-const document = template.replace(replacement, (_, k) => JSON.stringify(blocks[k]).replace(/</g, '\\u003c'));
-const revision = createHash('sha256').update(document).digest('hex');
+let document, revision;
+function renderSnapshot() {
+  blocks['hourly-source-data'] = hourly;
+  document = template.replace(replacement, (_, k) => JSON.stringify(blocks[k]).replace(/</g, '\\u003c'));
+  if (readPlanfix) document = document.replace('id="syncNow"', 'data-live-refresh="1" id="syncNow"');
+  revision = createHash('sha256').update(document).digest('hex');
+}
+renderSnapshot();
+let pending, lastAttempt = 0;
+async function refreshPlanfix() {
+  if (pending) return pending;
+  if (Date.now() < lastAttempt + 30000) return 429;
+  lastAttempt = Date.now();
+  pending = (async () => {
+    try {
+      hourly = await readPlanfix(hourly);
+      renderSnapshot();
+      return 200;
+    } catch { return 502; }
+    finally { pending = undefined; }
+  })();
+  return pending;
+}
 const grants = Object.entries(process.env).filter(([k,v]) => k.startsWith('BOARD_VIEW_HASH_') && /^[a-f0-9]{64}$/.test(v)).map(([,v])=>Buffer.from(v,'hex'));
 if (!grants.length) throw Error('At least one viewer grant is required');
 function valid(value) {
@@ -53,8 +80,15 @@ const server=http.createServer(async (req,res)=>{
     res.setHeader('Set-Cookie','crm_view='+key+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000');
     return send(204,'text/plain','');
   }
-  if(req.method!=='GET')return send(405,'text/plain','');
   const key=req.headers.cookie?.match(/(?:^|;\s*)crm_view=([\w-]+)(?:;|$)/)?.[1];
+  if(req.method==='POST' && path==='/refresh'){
+    if(!valid(key) || req.headers.origin !== 'https://'+req.headers.host ||
+      req.headers['x-dashboard-refresh'] !== '1')return send(403,'text/plain','Denied');
+    if(!readPlanfix)return send(503,'text/plain','Unavailable');
+    const code=await refreshPlanfix();
+    return send(code,'application/json',JSON.stringify(code===200?hourly.manualRefresh:{ok:false}));
+  }
+  if(req.method!=='GET')return send(405,'text/plain','');
   if(path==='/open' || (path==='/' && !valid(key)))return send(200,'text/html; charset=utf-8',entry);
   if(!valid(key))return send(403,'text/plain','Access required');
   if(path==='/revision')return send(200,'application/json',JSON.stringify({revision,checkedAt:hourly.bot.checkedAt}));
